@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>BFS / DFS Visualizer</title>
+  <style>
+    body { font-family: Arial; text-align: center; }
+    #canvas { border: 1px solid black; margin-top: 20px; cursor: default; }
+    button { margin: 10px; padding: 10px 20px; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <h2>BFS / DFS Visualizer</h2>
+
+  <button onclick="setMode('node')">Add Node</button>
+  <button onclick="setMode('edge')">Add Edge</button>
+  <button onclick="setMode('start')">Select Start Node</button>
+  <button onclick="runBFS()" id="bfsBtn">Run BFS</button>
+  <button onclick="runDFS()" id="dfsBtn">Run DFS</button>
+  <button onclick="resetGraph()">Reset</button>
+
+  <canvas id="canvas" width="800" height="500"></canvas>
+
+  <h3 id="order"></h3>
+
+  <script>
+    let canvas = document.getElementById("canvas");
+    let ctx = canvas.getContext("2d");
+
+    let nodes = [];
+    let edges = [];
+    let adj = {};
+    let mode = "node";
+    let selectedNode = null;
+    let startNode = 0;
+    let animating = false;
+    const R = 20;
+
+    function setMode(m) {
+      mode = m;
+      canvas.style.cursor = (m === "edge" || m === "start") ? "pointer" : "default";
+    }
+
+    function toggleButtons(disabled) {
+      document.getElementById("bfsBtn").disabled = disabled;
+      document.getElementById("dfsBtn").disabled = disabled;
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, 800, 500);
+
+      // Draw edges
+      ctx.strokeStyle = "black";
+      ctx.lineWidth = 2;
+      edges.forEach(e => {
+        let a = nodes[e.a];
+        let b = nodes[e.b];
+        if (a && b) {
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
+      });
+
+      // Draw nodes
+      ctx.lineWidth = 2;
+      nodes.forEach(n => {
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, R, 0, Math.PI * 2);
+        
+        ctx.fillStyle = n.color || "lightgray";
+        ctx.fill();
+        
+        ctx.strokeStyle = (n.id === startNode) ? "red" : "black";
+        ctx.lineWidth = (n.id === startNode) ? 4 : 2;
+        ctx.stroke();
+
+        ctx.fillStyle = "black";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "bold 14px Arial";
+        ctx.fillText(n.id, n.x, n.y);
+      });
+
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "black";
+    }
+
+    canvas.addEventListener("click", e => {
+      let rect = canvas.getBoundingClientRect();
+      let x = e.clientX - rect.left;
+      let y = e.clientY - rect.top;
+
+      let clicked = nodes.find(n => Math.hypot(n.x - x, n.y - y) < R);
+
+      if (mode === "node") {
+        let id = nodes.length;
+        nodes.push({ id, x, y, color: "lightgray" });
+        adj[id] = [];
+        draw();
+      }
+      else if (mode === "edge") {
+        if (clicked) {
+          if (selectedNode === null) {
+            selectedNode = clicked.id;
+            nodes[selectedNode].color = "#add8e6"; // light blue
+            draw();
+          } else if (selectedNode !== clicked.id) {
+            // Add edge
+            edges.push({ a: selectedNode, b: clicked.id });
+            adj[selectedNode].push(clicked.id);
+            adj[clicked.id].push(selectedNode);
+
+            // Reset colors
+            nodes[selectedNode].color = "lightgray";
+            nodes[clicked.id].color = "lightgray";
+            selectedNode = null;
+            draw();
+          }
+        }
+      }
+      else if (mode === "start") {
+        if (clicked) {
+          startNode = clicked.id;
+          draw();
+        }
+      }
+    });
+
+    function runBFS() {
+      if (nodes.length === 0 || animating) return;
+
+      let start = startNode;
+      let visited = new Array(nodes.length).fill(false);
+      let q = [start];
+      visited[start] = true;
+      let order = [];
+
+      while (q.length) {
+        let u = q.shift();
+        order.push(u);
+        for (let v of adj[u]) {
+          if (!visited[v]) {
+            visited[v] = true;
+            q.push(v);
+          }
+        }
+      }
+
+      animate(order, "BFS");
+    }
+
+    function runDFS() {
+      if (nodes.length === 0 || animating) return;
+
+      let start = startNode;
+      let visited = new Array(nodes.length).fill(false);
+      let stack = [start];
+      let order = [];
+
+      while (stack.length) {
+        let u = stack.pop();
+        if (!visited[u]) {
+          visited[u] = true;
+          order.push(u);
+          for (let v of [...adj[u]].reverse()) {
+            if (!visited[v]) stack.push(v);
+          }
+        }
+      }
+
+      animate(order, "DFS");
+    }
+
+    function animate(order, label) {
+      if (animating) return;
+      animating = true;
+      toggleButtons(true);
+
+      nodes.forEach(n => n.color = "lightgray");
+      draw();
+
+      let totalTime = order.length * 600 + 50;
+      order.forEach((id, i) => {
+        setTimeout(() => {
+          nodes[id].color = "yellow";
+          draw();
+          setTimeout(() => {
+            nodes[id].color = "green";
+            draw();
+          }, 300);
+        }, i * 600);
+      });
+
+      setTimeout(() => {
+        document.getElementById("order").innerText = `${label} Order: ${order.join(" → ")}`;
+        animating = false;
+        toggleButtons(false);
+      }, totalTime);
+    }
+
+    function resetGraph() {
+      nodes = [];
+      edges = [];
+      adj = {};
+      selectedNode = null;
+      startNode = 0;
+      animating = false;
+      toggleButtons(false);
+      document.getElementById("order").innerText = "";
+      draw();
+    }
+
+    // Initialize
+    draw();
+    setMode("node");
+  </script>
+</body>
+</html>
